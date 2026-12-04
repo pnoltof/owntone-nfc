@@ -42,8 +42,7 @@ PL011 on GPIO14/15; the mini-UART's baud rate drifts with the VPU clock and
 gives a reader that works only intermittently. Onboard Bluetooth is sacrificed
 and not missed.
 
-Card links can target local albums, Plex tracks, YouTube Music songs, or direct
-audio URLs. Plex requires `plex_url` and `plex_token` in the config file.
+Card links can target local albums, YouTube Music songs, or direct audio URLs.
 OwnTone remains the AirPlay sender. The supplied config keeps playback running
 after card removal; set `pause_on_remove: true` to pause instead.
 

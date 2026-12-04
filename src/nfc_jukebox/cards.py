@@ -41,7 +41,7 @@ class Card:
     uid: str
     name: str  # display only
     path: str | None = None  # legacy/local album path, relative to library root
-    url: str | None = None  # Plex, YouTube Music, or direct audio URL
+    url: str | None = None  # YouTube Music or direct audio URL
 
 
 def duplicate_paths(cards: dict[str, Card]) -> dict[str, list[str]]:

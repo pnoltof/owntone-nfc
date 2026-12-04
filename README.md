@@ -38,10 +38,9 @@ I²C and drives OwnTone through its JSON REST API.
 | `web.py` | Card registration, and the admin page. Deliberately tiny. |
 | `cardart/` | Finds cover art for albums still awaiting a card and lays it out as print-ready A4 sheets. Off the playback path entirely. |
 
-External card links can point to a Plex music track or YouTube Music song.
-OwnTone remains the AirPlay sender; Plex tracks are streamed from a configured
-Plex Media Server, while YouTube Music links are resolved on demand with
-`yt-dlp` because their media URLs expire.
+External card links can point to a YouTube Music song or a direct audio URL.
+OwnTone remains the AirPlay sender; YouTube Music links are resolved on demand
+with `yt-dlp` because their media URLs expire.
 
 Local album mappings store **library-root-relative paths**, never absolute
 paths and never OwnTone's numeric IDs. External mappings store the original
@@ -166,11 +165,9 @@ Pick your speakers in OwnTone at **http://jukebox.local:3689**. The jukebox
 remembers them.
 
 To use a song link instead of a local album, tap a token in Register and paste
-its Plex track link or YouTube Music song link into **External track URL**.
-Plex additionally needs `plex_url` and `plex_token` set in
-`/etc/nfc-jukebox/config.yaml`. The token is kept in that file; the admin page
-does not display it. The supplied configuration leaves playback running when
-a token is removed; set `pause_on_remove: true` to pause instead.
+its YouTube Music song link or direct audio URL into **External track URL**.
+The supplied configuration leaves playback running when a token is removed;
+set `pause_on_remove: true` to pause instead.
 
 ### Registering a stack of cards
 

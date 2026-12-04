@@ -30,7 +30,7 @@ def main() -> None:
     config = Config.load()
     store = CardStore(config.cards_file)
     owntone = OwnTone(config.owntone_url)
-    sources = SourceResolver(config.plex_url, config.plex_token)
+    sources = SourceResolver()
     controller = Controller(
         owntone=owntone,
         cards=store,

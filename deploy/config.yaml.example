@@ -1,8 +1,5 @@
 # deploy/config.yaml.example -> /etc/nfc-jukebox/config.yaml
 owntone_url: http://127.0.0.1:3689
-plex_url: "http://plex.local:32400"
-# Keep this file private: the token grants access to your Plex library.
-plex_token: ""
 library_root: /srv/music
 cards_file: /etc/nfc-jukebox/cards.yaml
 outputs_file: /var/lib/nfc-jukebox/outputs.json

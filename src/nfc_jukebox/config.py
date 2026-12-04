@@ -26,8 +26,6 @@ DEFAULT_CONFIG_PATH = Path("/etc/nfc-jukebox/config.yaml")
 @dataclass(frozen=True)
 class Config:
     owntone_url: str = "http://127.0.0.1:3689"
-    plex_url: str = ""
-    plex_token: str = ""
     library_root: Path = Path("/srv/music")
     cards_file: Path = Path("/etc/nfc-jukebox/cards.yaml")
     outputs_file: Path = Path("/var/lib/nfc-jukebox/outputs.json")
@@ -67,8 +65,7 @@ class Config:
     reset_gpio: int | None = 20
 
     _PATH_FIELDS = ("library_root", "cards_file", "outputs_file", "artwork_dir")
-    _STR_FIELDS = ("owntone_url", "plex_url", "plex_token", "reader_device",
-                   "reader_interface")
+    _STR_FIELDS = ("owntone_url", "reader_device", "reader_interface")
     _POSITIVE_FLOAT_FIELDS = ("presence_debounce_s", "grace_period_s")
 
     @classmethod
