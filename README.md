@@ -1,18 +1,17 @@
 # owntone-nfc
 
-An NFC "vinyl jukebox" for the Raspberry Pi. Put a card on the reader and an
-album plays; take it off and it stops.
+An NFC jukebox for the Raspberry Pi. Tap a card to start its album or song.
+With the supplied configuration, playback continues when you remove the card.
 
 Audio goes to a local speaker, to AirPlay 2 speakers such as HomePods, or both.
-When a card is removed and the grace period expires, the AirPlay session is
-released so the speakers are free for anything else in the house — and your
-speaker choice is remembered for the next card.
+Set `pause_on_remove: true` to pause on removal and release the AirPlay session
+after the grace period; your speaker choice is remembered for the next card.
 
 ## The idea
 
-Simulate a record player. Put the record on, it plays from the start. Take it
-off, it stops. The card is a physical object that does exactly one thing, and
-nothing about the interaction is hidden in an app.
+Use the card as a physical play trigger. Playback starts from the beginning,
+and the supplied configuration leaves it running after the card is removed.
+Nothing about the interaction is hidden in an app.
 
 That constraint drives the design: no resume position, no skip button on the
 box, no state the card secretly carries. Anything player-shaped — transport,
@@ -26,22 +25,28 @@ card on a reader into playback.
 only mature AirPlay 2 *sender* on Linux, and since v29.0.139 it defaults to
 AirPlay 2 with PTP timing, which is what keeps a HomePod stereo pair in sync.
 
-A small Python service reads card presence from a **PN532 NFC HAT** over UART
-and drives OwnTone through its JSON REST API.
+A small Python service reads card presence from a **PN532 reader** over UART or
+I²C and drives OwnTone through its JSON REST API.
 
 | Module | Responsibility |
 |---|---|
 | `reader.py` | Card presence. Emits `card_present(uid)` / `card_removed()`, nothing else. |
 | `owntone.py` | Thin REST client. Knows nothing about cards. |
-| `cards.py` | UID → album mapping, persisted as YAML. |
+| `cards.py` | UID → local album or external song link, persisted as YAML. |
 | `outputs.py` | Speaker-selection snapshot, so the choice survives a release cycle and a reboot. |
 | `controller.py` | The state machine. The only file with interesting logic, and where the tests live. |
 | `web.py` | Card registration, and the admin page. Deliberately tiny. |
 | `cardart/` | Finds cover art for albums still awaiting a card and lays it out as print-ready A4 sheets. Off the playback path entirely. |
 
-Card mappings store **library-root-relative paths**, never absolute paths and
-never OwnTone's numeric IDs — so a rebuild onto a new SD card doesn't cost you
-a single re-registration.
+External card links can point to a Plex music track or YouTube Music song.
+OwnTone remains the AirPlay sender; Plex tracks are streamed from a configured
+Plex Media Server, while YouTube Music links are resolved on demand with
+`yt-dlp` because their media URLs expire.
+
+Local album mappings store **library-root-relative paths**, never absolute
+paths and never OwnTone's numeric IDs. External mappings store the original
+provider link, so a rebuild onto a new SD card doesn't cost you a
+re-registration.
 
 Every album is meant to have exactly one card. Nothing in the format enforces
 it, so the admin page flags any album holding more than one — with a hundred-odd
@@ -53,17 +58,16 @@ to play the same record.
 | Part | Notes |
 |---|---|
 | **Raspberry Pi 4** | A 3B+ would likely do. Built and tested on a Pi 4. |
-| **Waveshare PN532 NFC HAT** | Sits on the GPIO header. Any PN532 board with a UART mode works. |
+| **PN532 reader** | Waveshare HAT uses UART on the GPIO header; PN532 Module V3 can use I²C with four wires. |
 | **NFC cards or tags** | See the note on card types below. |
 | SD card | 16GB is plenty if the music lives on a NAS. |
 | Speakers | Anything OwnTone can drive: the Pi's 3.5mm jack, a USB/I2S DAC, or AirPlay 2 speakers such as HomePods. |
 
 ### Configuring the HAT
 
-**Set it to UART**, not I2C or SPI. This matters: `nfcpy` is the library with a
-real card-*presence* API rather than read-a-UID-once, and it does not support
-I2C at all. Continuous presence detection is the entire product - the card has
-to keep saying "I am still here".
+**Set it to UART**, not I2C or SPI. This is the mode for the Waveshare HAT and
+`reader_interface: uart`. The separate PN532 Module V3 I²C driver is documented
+below.
 
 **DIP switches** — 1–6 OFF, 7 and 8 ON:
 
@@ -83,6 +87,16 @@ wedged reader needs a power cycle.
 `provision.sh` handles the Pi side: freeing the serial console and putting the
 real PL011 UART on GPIO14/15 (the mini-UART's baud rate drifts with the VPU
 clock and gives a reader that works only intermittently).
+
+### PN532 Module V3 over I²C
+
+For the red Elechouse-style PN532 Module V3, set switch **1 ON, 2 OFF** and
+connect its four-pin header: `GND` to Pi pin 6, `VCC` to 3.3 V pin 1, `SDA` to
+pin 3, and `SCL` to pin 5. The V3 manual describes level-shifted 5 V I²C, but
+the Raspberry Pi forum report succeeded with VCC at 3.3 V. Keep the Pi GPIO
+lines at 3.3 V. Set `reader_interface: i2c` in
+`/etc/nfc-jukebox/config.yaml`; provisioning enables I²C and installs the
+reader driver.
 
 ### Card types
 
@@ -150,6 +164,13 @@ pinning a specific image URL; those corrections are hand-made judgements and
 
 Pick your speakers in OwnTone at **http://jukebox.local:3689**. The jukebox
 remembers them.
+
+To use a song link instead of a local album, tap a token in Register and paste
+its Plex track link or YouTube Music song link into **External track URL**.
+Plex additionally needs `plex_url` and `plex_token` set in
+`/etc/nfc-jukebox/config.yaml`. The token is kept in that file; the admin page
+does not display it. The supplied configuration leaves playback running when
+a token is removed; set `pause_on_remove: true` to pause instead.
 
 ### Registering a stack of cards
 

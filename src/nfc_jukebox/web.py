@@ -202,6 +202,7 @@ def create_app(config, controller, store, owntone=None, power=None,
             last_seen_known=card is not None,
             last_seen_name=card.name if card else None,
             last_seen_path=card.path if card else None,
+            last_seen_source=("external link" if card and card.url else None),
             management_mode=controller.management_mode,
             library=_library_counts(),
             outputs=selected_outputs(),
@@ -735,9 +736,10 @@ def create_app(config, controller, store, owntone=None, power=None,
         # missing -- see _known_albums.
         known = _known_albums()
         return jsonify(cards=[
-            {"uid": c.uid, "name": c.name, "path": c.path,
-             "duplicate": c.path in duplicated,
-             "orphan": known is not None and c.path not in known}
+            {"uid": c.uid, "name": c.name,
+             "path": c.path or "External music link",
+             "duplicate": bool(c.path and c.path in duplicated),
+             "orphan": bool(c.path and known is not None and c.path not in known)}
             for c in cards.values()
         ])
 
@@ -748,31 +750,39 @@ def create_app(config, controller, store, owntone=None, power=None,
         except BadRequest:
             payload = None
         if not isinstance(payload, dict):
-            return jsonify(error="Expected a JSON object with 'uid' and "
-                                 "'path' (optional 'name')."), 400
+            return jsonify(error="Expected a JSON object with 'uid' and either "
+                                 "'path' or 'url' (optional 'name')."), 400
 
-        missing = [k for k in ("uid", "path") if k not in payload]
-        if missing:
-            return jsonify(error=f"Missing required field(s): "
-                                 f"{', '.join(missing)}."), 400
+        if "uid" not in payload or not (payload.get("path") or payload.get("url")):
+            return jsonify(error="Provide a card UID and either an album path or "
+                                 "a music URL."), 400
+        if payload.get("path") and payload.get("url"):
+            return jsonify(error="Choose either an album path or a music URL."), 400
 
         raw_uid = payload["uid"]
         uid = normalise_uid(str(raw_uid)) if isinstance(raw_uid, (str, int)) else ""
         if not uid:
             return jsonify(error=f"{raw_uid!r} is not a usable card UID."), 400
 
-        _, error = _album_dir(payload["path"])
-        if error:
-            return jsonify(error=error), 400
+        path = payload.get("path")
+        url = payload.get("url")
+        if path:
+            _, error = _album_dir(path)
+            if error:
+                return jsonify(error=error), 400
+        else:
+            parsed = urlparse(url if isinstance(url, str) else "")
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                return jsonify(error="Music URL must be a valid http or https URL."), 400
 
         # The path already names the album, so a name is optional. Supplying
         # one is for friendly labels ("Bedtime Songs"), not routine entry.
         name = payload.get("name")
         name = name.strip() if isinstance(name, str) and name.strip() else None
 
-        card = Card(uid=uid,
-                    name=name or name_for_path(payload["path"]),
-                    path=payload["path"])
+        fallback_name = (name_for_path(path) if path else
+                         (urlparse(url).hostname or "External track"))
+        card = Card(uid=uid, name=name or fallback_name, path=path, url=url)
         try:
             with store_lock:
                 cards = store.load()

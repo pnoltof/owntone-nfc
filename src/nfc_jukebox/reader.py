@@ -259,3 +259,66 @@ class Pn532Reader(BaseReader):
         if sensb_res and len(sensb_res) >= 5:
             return bytes(sensb_res[1:5])
         return None
+
+
+class Pn532I2cReader(BaseReader):
+    """PN532 over I2C using Adafruit's CircuitPython driver.
+
+    This board's UART/I2C level shifter is specified for 5 V logic, so the
+    project uses the I2C mode with a 3.3 V supply. It deliberately does not
+    use the module's RSTO output as a reset input.
+    """
+
+    def __init__(self, presence_debounce_s: float = DEFAULT_PRESENCE_DEBOUNCE_S,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        super().__init__()
+        self._debounce = presence_debounce_s
+        self._clock = clock
+
+    def run(self) -> None:
+        import board
+        import busio
+        from adafruit_pn532.i2c import PN532_I2C
+
+        while True:
+            i2c = None
+            try:
+                i2c = busio.I2C(board.SCL, board.SDA)
+                pn532 = PN532_I2C(i2c, debug=False)
+                pn532.SAM_configuration()
+                log.info("PN532 opened on I2C bus 1")
+                self._poll_i2c_forever(pn532)
+            except Exception:
+                log.exception("I2C NFC reader failed; reopening")
+                time.sleep(ERROR_BACKOFF)
+            finally:
+                if i2c is not None:
+                    try:
+                        i2c.deinit()
+                    except Exception:
+                        log.debug("Could not close I2C bus cleanly", exc_info=True)
+
+    def _poll_i2c_forever(self, pn532) -> None:
+        active_uid: str | None = None
+        absent_since: float | None = None
+        while True:
+            raw_uid = pn532.read_passive_target(timeout=0.15)
+            now = self._clock()
+            if raw_uid:
+                uid = normalise_uid(bytes(raw_uid).hex())
+                absent_since = None
+                if uid != active_uid:
+                    active_uid = uid
+                    log.info("I2C card present: %s", uid)
+                    self.on_present(uid)
+                continue
+
+            if active_uid is None:
+                continue
+            if absent_since is None:
+                absent_since = now
+            elif now - absent_since >= self._debounce:
+                log.info("I2C card removed: %s", active_uid)
+                active_uid = None
+                absent_since = None
+                self.on_removed()

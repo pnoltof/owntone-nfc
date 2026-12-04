@@ -1,9 +1,15 @@
 # deploy/config.yaml.example -> /etc/nfc-jukebox/config.yaml
 owntone_url: http://127.0.0.1:3689
+plex_url: "http://plex.local:32400"
+# Keep this file private: the token grants access to your Plex library.
+plex_token: ""
 library_root: /srv/music
 cards_file: /etc/nfc-jukebox/cards.yaml
 outputs_file: /var/lib/nfc-jukebox/outputs.json
-reader_device: "tty:AMA0:pn532"
+# Use i2c for the red PN532 Module V3; uart is for the Waveshare HAT.
+reader_interface: i2c
+# A scanned tag starts the song. Removal does not stop it.
+pause_on_remove: false
 # How long a card must be continuously unseen before the reader treats it as
 # lifted. Measured in Spike 3 (2026-09-18): a 4-byte Mifare-Classic-style card
 # sitting motionless reported 725 present/absent cycles in 25 seconds (median

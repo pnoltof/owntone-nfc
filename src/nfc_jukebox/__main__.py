@@ -11,7 +11,8 @@ from .config import Config
 from .controller import Controller
 from .outputs import OutputSnapshot
 from .owntone import OwnTone
-from .reader import Pn532Reader
+from .reader import Pn532I2cReader, Pn532Reader
+from .sources import SourceResolver
 from .web import create_app
 
 TICK_INTERVAL = 1.0
@@ -29,15 +30,20 @@ def main() -> None:
     config = Config.load()
     store = CardStore(config.cards_file)
     owntone = OwnTone(config.owntone_url)
+    sources = SourceResolver(config.plex_url, config.plex_token)
     controller = Controller(
         owntone=owntone,
         cards=store,
         snapshot=OutputSnapshot(config.outputs_file),
         config=config,
+        sources=sources,
     )
 
-    reader = Pn532Reader(config.reader_device, reset_gpio=config.reset_gpio,
-                         presence_debounce_s=config.presence_debounce_s)
+    if config.reader_interface == "i2c":
+        reader = Pn532I2cReader(presence_debounce_s=config.presence_debounce_s)
+    else:
+        reader = Pn532Reader(config.reader_device, reset_gpio=config.reset_gpio,
+                             presence_debounce_s=config.presence_debounce_s)
     reader.on_present = controller.on_card_present
     reader.on_removed = controller.on_card_removed
 

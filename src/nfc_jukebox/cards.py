@@ -1,4 +1,4 @@
-"""Card UID to album mapping, persisted as YAML.
+"""Card UID to playback target mapping, persisted as YAML.
 
 Paths are stored relative to the library root so a mapping survives a rebuild
 onto a new SD card, or a switch between local storage and a NAS mount. This
@@ -39,8 +39,9 @@ def name_for_path(path: str) -> str:
 @dataclass
 class Card:
     uid: str
-    name: str  # display only; defaults to the album folder name
-    path: str  # relative to the library root
+    name: str  # display only
+    path: str | None = None  # legacy/local album path, relative to library root
+    url: str | None = None  # Plex, YouTube Music, or direct audio URL
 
 
 def duplicate_paths(cards: dict[str, Card]) -> dict[str, list[str]]:
@@ -58,6 +59,8 @@ def duplicate_paths(cards: dict[str, Card]) -> dict[str, list[str]]:
     """
     by_path: dict[str, list[str]] = {}
     for card in cards.values():
+        if not card.path:
+            continue
         by_path.setdefault(card.path, []).append(card.uid)
     return {path: sorted(uids)
             for path, uids in by_path.items() if len(uids) > 1}
@@ -120,22 +123,30 @@ class CardStore:
         for uid, entry in raw.items():
             # cards.yaml is hand-edited and restored from backup; one bad
             # entry must cost that card, not the whole record collection.
-            if not isinstance(entry, dict) or "path" not in entry:
+            if not isinstance(entry, dict) or not (entry.get("path") or entry.get("url")):
                 log.warning(
                     "Skipping malformed card entry for UID %s in %s: "
-                    "expected a mapping with a 'path'", uid, self._path,
+                    "expected a mapping with a 'path' or 'url'", uid, self._path,
                 )
                 continue
             key = normalise_uid(str(uid))
-            cards[key] = Card(uid=key,
-                              name=entry.get("name") or name_for_path(entry["path"]),
-                              path=entry["path"])
+            target_path = entry.get("path")
+            target_url = entry.get("url")
+            cards[key] = Card(
+                uid=key,
+                name=entry.get("name") or name_for_path(target_path or target_url),
+                path=target_path,
+                url=target_url,
+            )
         return cards
 
     def save(self, cards: dict[str, Card]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            card.uid: {"name": card.name, "path": card.path}
+            card.uid: {
+                "name": card.name,
+                **({"path": card.path} if card.path else {"url": card.url}),
+            }
             for card in cards.values()
         }
         tmp = self._path.with_suffix(self._path.suffix + ".tmp")

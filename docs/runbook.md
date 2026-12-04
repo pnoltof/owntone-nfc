@@ -32,11 +32,20 @@ OwnTone repository, which publishes both bookworm and trixie.
 - Jumpers **I0 = L and I1 = L** (the board's own table: UART is L/L)
 - **RSTPDN jumpered to D20** — not optional, see "reader stops responding"
 
-UART rather than I2C because `nfcpy` has no I2C support, and continuous
-presence detection is the entire product. `dtoverlay=disable-bt` puts the real
+The HAT uses UART with `nfcpy`. The red PN532 Module V3 can instead use the
+project's I²C reader: switch 1 ON, switch 2 OFF; GND to pin 6, VCC to 3.3 V
+pin 1, SDA to pin 3, SCL to pin 5; set `reader_interface: i2c` in
+`/etc/nfc-jukebox/config.yaml`. Its V3 manual mentions 5 V I²C levels, so use
+the reported 3.3 V supply configuration and never put 5 V on Pi GPIO. This
+I²C path uses Adafruit's PN532 driver rather than `nfcpy`. `dtoverlay=disable-bt` puts the real
 PL011 on GPIO14/15; the mini-UART's baud rate drifts with the VPU clock and
 gives a reader that works only intermittently. Onboard Bluetooth is sacrificed
 and not missed.
+
+Card links can target local albums, Plex tracks, YouTube Music songs, or direct
+audio URLs. Plex requires `plex_url` and `plex_token` in the config file.
+OwnTone remains the AirPlay sender. The supplied config keeps playback running
+after card removal; set `pause_on_remove: true` to pause instead.
 
 ## Wi-Fi: power save must stay OFF
 
