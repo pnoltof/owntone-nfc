@@ -7,6 +7,10 @@ dependencies = [
     "PyYAML>=6.0",
     "Flask>=3.0",
     "nfcpy>=1.0",
+    "adafruit-blinka>=8.0",
+    "adafruit-circuitpython-pn532>=2.0",
+    "gpiod>=2.2.2,<3; platform_system == 'Linux'",
+    "yt-dlp>=2025.1.15",
     # Only for converting the occasional PNG cover into the JPEG the print
     # sheets embed. This used to be a call to `sips`, which ships with macOS
     # and does not exist on the Pi, so the sheets endpoint 500'd on the box.

@@ -85,11 +85,12 @@ class Controller:
     def __init__(self, owntone, cards, snapshot, config,
                  clock: Callable[[], float] = time.monotonic,
                  wall_clock: Callable[[], datetime.datetime]
-                 = datetime.datetime.now) -> None:
+                 = datetime.datetime.now, sources=None) -> None:
         self._owntone = owntone
         self._cards = cards
         self._snapshot = snapshot
         self._config = config
+        self._sources = sources
         self._clock = clock
         # Local wall-clock time, and used for exactly one thing: which side of
         # the nightly reset hour we are on. Kept separate from `clock` rather
@@ -256,9 +257,16 @@ class Controller:
         with self._guarded("forcing shuffle and repeat off"):
             self._owntone.set_vinyl_playback_mode()
 
+        resolved = None
         with self._guarded(f"starting {card.name}") as outcome:
-            self._owntone.play_album(card.path)
-        if not outcome.ok and self._started_anyway(card, outcome.error):
+            if card.url:
+                if self._sources is None:
+                    raise RuntimeError("External music sources are not configured.")
+                resolved = self._sources.resolve(card.url)
+                self._owntone.play_url(resolved.url, resolved.title)
+            else:
+                self._owntone.play_album(card.path)
+        if not outcome.ok and self._started_anyway(card, outcome.error, resolved):
             outcome.ok = True
             self.last_error = None
         if not outcome.ok:
@@ -280,7 +288,7 @@ class Controller:
         self.now_playing = card.name
         self.state = State.PLAYING
 
-    def _started_anyway(self, card, error: Exception | None) -> bool:
+    def _started_anyway(self, card, error: Exception | None, resolved=None) -> bool:
         """Did a start that timed out get through regardless?
 
         OwnTone answers "add to the queue and play" only once the speakers
@@ -300,7 +308,10 @@ class Controller:
             state = (self._owntone.player_state() or {}).get("state")
             if state != "play":
                 return False
-            if not self._owntone.queue_holds_album(card.path):
+            if card.url:
+                if resolved is None or not self._owntone.queue_holds_url(resolved.url):
+                    return False
+            elif not self._owntone.queue_holds_album(card.path):
                 return False
         except Exception:                                   # noqa: BLE001
             log.warning("Could not check whether %s started after a timeout",
@@ -394,6 +405,8 @@ class Controller:
         different album, stopped -- falls through to the normal path, which
         loads the album properly.
         """
+        if card.url:
+            return False
         try:
             state = (self._owntone.player_state() or {}).get("state")
             if state not in ("play", "pause"):
@@ -458,6 +471,11 @@ class Controller:
 
     def _on_card_removed(self) -> None:
         if self.management_mode:
+            return
+        if not self._config.pause_on_remove:
+            # The token is a play trigger. Removing it does not control the
+            # stream; clear only the reader identity so a later tap can act.
+            self._last_uid = None
             return
         if self.state is not State.PLAYING:
             return

@@ -5,9 +5,9 @@
 # Usage:  sudo bash deploy/provision.sh
 set -euo pipefail
 
-REPO="${REPO:-/home/pi/owntone-nfc}"
+REPO="${REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 MUSIC="${MUSIC:-/srv/music}"
-USER_NAME="${USER_NAME:-pi}"
+USER_NAME="${USER_NAME:-${SUDO_USER:-$(id -un)}}"
 
 # The NAS is not hardcoded: this repo does not carry the home network. Pass the
 # share to have the mount written for you, e.g.
@@ -22,17 +22,33 @@ say "Base packages"
 apt-get update
 apt-get install -y samba python3-venv wget
 
-say "UART for the PN532"
-# nfcpy has no I2C support, and presence detection is the whole product, so the
-# reader runs over UART. This needs the login console off the port and the real
-# PL011 on GPIO14/15 - the mini-UART's baud rate drifts with the VPU clock and
-# produces a reader that works only intermittently.
-grep -q '^dtoverlay=disable-bt' /boot/firmware/config.txt \
-  || echo 'dtoverlay=disable-bt' >> /boot/firmware/config.txt
-raspi-config nonint do_serial_hw 0
-raspi-config nonint do_serial_cons 1
-systemctl disable hciuart 2>/dev/null || true
-usermod -aG dialout "$USER_NAME"
+mkdir -p /etc/nfc-jukebox
+[ -f /etc/nfc-jukebox/config.yaml ] \
+  || cp "$REPO/deploy/config.yaml.example" /etc/nfc-jukebox/config.yaml
+chown "$USER_NAME:$USER_NAME" /etc/nfc-jukebox/config.yaml
+chmod 600 /etc/nfc-jukebox/config.yaml
+
+if grep -Eq '^reader_interface:[[:space:]]*i2c([[:space:]]*(#.*)?)?$' \
+    /etc/nfc-jukebox/config.yaml; then
+  say "I2C for the PN532 V3 module"
+  apt-get install -y i2c-tools
+  # The V3 module's I2C driver uses the GPIO I2C bus and needs the service
+  # user in the i2c group.
+  raspi-config nonint do_i2c 0
+  usermod -aG i2c "$USER_NAME"
+  READER_GROUP=i2c
+else
+  say "UART for the PN532 HAT"
+  # UART uses nfcpy. Put the real PL011 on GPIO14/15 - the mini-UART's baud
+  # rate drifts with the VPU clock and gives a reader that works intermittently.
+  grep -q '^dtoverlay=disable-bt' /boot/firmware/config.txt \
+    || echo 'dtoverlay=disable-bt' >> /boot/firmware/config.txt
+  raspi-config nonint do_serial_hw 0
+  raspi-config nonint do_serial_cons 1
+  systemctl disable hciuart 2>/dev/null || true
+  usermod -aG dialout "$USER_NAME"
+  READER_GROUP=dialout
+fi
 
 say "Wi-Fi: disable power save  <-- DO NOT SKIP"
 # With power save on, a Pi 4 associates fine and then receives almost
@@ -239,14 +255,16 @@ mkdir -p /opt/nfc-jukebox /etc/nfc-jukebox /var/lib/nfc-jukebox
 chown "$USER_NAME:$USER_NAME" /etc/nfc-jukebox /var/lib/nfc-jukebox
 [ -d /opt/nfc-jukebox/venv ] || python3 -m venv /opt/nfc-jukebox/venv
 /opt/nfc-jukebox/venv/bin/pip install -q -e "$REPO"
-[ -f /etc/nfc-jukebox/config.yaml ] \
-  || cp "$REPO/deploy/config.yaml.example" /etc/nfc-jukebox/config.yaml
 chown "$USER_NAME:$USER_NAME" /etc/nfc-jukebox/config.yaml
-cp "$REPO/deploy/nfc-jukebox.service" /etc/systemd/system/
+chmod 600 /etc/nfc-jukebox/config.yaml
+sed -e "s|^User=pi$|User=$USER_NAME|" \
+    -e "s|^SupplementaryGroups=dialout$|SupplementaryGroups=$READER_GROUP|" \
+    "$REPO/deploy/nfc-jukebox.service" \
+    > /etc/systemd/system/nfc-jukebox.service
 systemctl daemon-reload
 systemctl enable --now nfc-jukebox
 
-say "Done. Reboot if the UART settings changed."
+say "Done. Reboot to apply the reader interface settings."
 echo "    Restore cards with:  sudo tar xzf jukebox-state-*.tar.gz -C /"
 echo "    Admin page:          http://\$(hostname).local:8080"
 echo "    OwnTone:             http://\$(hostname).local:3689"

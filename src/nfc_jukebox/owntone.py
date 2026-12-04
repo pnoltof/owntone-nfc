@@ -198,6 +198,17 @@ class OwnTone:
             params={"uris": uris, "clear": "true", "playback": "start"},
         )
 
+    def play_url(self, url: str, title: str | None = None) -> None:
+        """Clear the queue and play one remote audio URL."""
+        self._request(
+            "POST", "/api/queue/items/add",
+            params={"uris": url, "clear": "true", "playback": "start"},
+        )
+        if title:
+            self._request(
+                "PUT", "/api/queue/items/now_playing", params={"title": title},
+            )
+
     def play(self) -> None:
         self._request("PUT", "/api/player/play")
 
@@ -254,6 +265,12 @@ class OwnTone:
         if not items:
             return False
         return f"/{relative_path.strip('/')}/" in (items[0].get("path") or "")
+
+    def queue_holds_url(self, url: str) -> bool:
+        """Whether the queue contains the given external stream URL."""
+        items = self._request("GET", "/api/queue").json().get("items") or []
+        return any(item.get("uri") == url or item.get("path") == url
+                   for item in items)
 
     def album_artwork_url(self, relative_path: str) -> str | None:
         """OwnTone-relative artwork URL for the album at this path, if any.

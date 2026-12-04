@@ -34,6 +34,8 @@ class Config:
     # time from the library and the internet, and some of it is megabytes.
     artwork_dir: Path = Path("/var/lib/nfc-jukebox/artwork")
     reader_device: str = "tty:AMA0:pn532"
+    reader_interface: str = "uart"
+    pause_on_remove: bool = True
     # How long a card must be continuously unseen before the reader calls it
     # lifted. See reader.DEFAULT_PRESENCE_DEBOUNCE_S for the measurements: a
     # 4-byte Mifare-Classic-style card reports itself absent hundreds of times
@@ -63,7 +65,7 @@ class Config:
     reset_gpio: int | None = 20
 
     _PATH_FIELDS = ("library_root", "cards_file", "outputs_file", "artwork_dir")
-    _STR_FIELDS = ("owntone_url", "reader_device")
+    _STR_FIELDS = ("owntone_url", "reader_device", "reader_interface")
     _POSITIVE_FLOAT_FIELDS = ("presence_debounce_s", "grace_period_s")
 
     @classmethod
@@ -85,6 +87,12 @@ class Config:
                 values[name] = cls._coerce(name, values[name], cls._as_positive_float)
         if "web_port" in values:
             values["web_port"] = cls._coerce("web_port", values["web_port"], cls._as_port)
+        if "pause_on_remove" in values:
+            values["pause_on_remove"] = cls._coerce(
+                "pause_on_remove", values["pause_on_remove"], cls._as_bool)
+        if "reader_interface" in values:
+            values["reader_interface"] = cls._coerce(
+                "reader_interface", values["reader_interface"], cls._as_reader_interface)
 
         # Anything that failed coercion was dropped, so the field's declared
         # default applies.
@@ -144,6 +152,18 @@ class Config:
     def _as_str(value) -> str:
         if not isinstance(value, str):
             raise TypeError("expected a string")
+        return value
+
+    @staticmethod
+    def _as_bool(value) -> bool:
+        if not isinstance(value, bool):
+            raise TypeError("expected true or false")
+        return value
+
+    @staticmethod
+    def _as_reader_interface(value) -> str:
+        if not isinstance(value, str) or value not in ("uart", "i2c"):
+            raise ValueError("expected 'uart' or 'i2c'")
         return value
 
     @staticmethod

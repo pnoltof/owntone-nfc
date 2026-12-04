@@ -102,7 +102,7 @@
 
 <section id="panel-register" hidden>
 <h2>Register a card</h2>
-<p>Tap a card on the reader. Its ID appears here.</p>
+<p>Tap a card on the reader. Its ID appears here. Assign a local album or paste a YouTube Music song link.</p>
 <p id="uid">—</p>
 <p id="known" class="muted">&nbsp;</p>
 <img id="art" alt="" hidden>
@@ -112,6 +112,9 @@
 <select id="album" size="10" onchange="syncName()"></select>
 <p id="albumcount" class="muted">&nbsp;</p>
 <p id="albumwarn" class="muted">&nbsp;</p>
+<label>External track URL <input id="trackurl" type="url" style="width:100%"
+       placeholder="YouTube Music song link or direct audio URL"></label>
+<p class="muted">If this field is filled, the URL is used instead of the selected local album.</p>
 <label>Name <input id="name" placeholder="(optional)"></label>
 <button id="save">Save</button>
 
@@ -171,7 +174,7 @@
 <section id="panel-cards" hidden>
 <h2>Cards</h2>
 <p id="dupwarn" hidden></p>
-<table><thead><tr><th>Name</th><th>Album</th><th>UID</th><th></th></tr></thead>
+<table><thead><tr><th>Name</th><th>Target</th><th>UID</th><th></th></tr></thead>
 <tbody id="cards"></tbody></table>
 </section>
 
@@ -203,7 +206,7 @@ function cardRow(card) {
   if (card.duplicate) flags.push('dup');
   if (card.orphan) flags.push('orphan');
   tr.className = flags.join(' ');
-  tr.append(el('td', card.name), el('td', card.path), el('td', card.uid));
+  tr.append(el('td', card.name), el('td', card.path || 'External music link'), el('td', card.uid));
   const button = el('button', 'Delete');
   button.addEventListener('click', () => del(card.uid));
   const cell = el('td');
@@ -272,7 +275,8 @@ async function refresh() {
     known.textContent = '\u00a0';
   } else if (s.last_seen_known) {
     known.textContent = 'Registered to: ' + s.last_seen_name +
-                        '  (' + s.last_seen_path + ')  \u2014 saving will reassign it';
+                        '  (' + (s.last_seen_path || s.last_seen_source || 'external track') +
+                        ')  \u2014 saving will reassign it';
     // Point the dropdown at what this card actually plays.
     const sel = document.getElementById('album');
     if (lastShownUid !== s.last_seen_uid &&
@@ -442,17 +446,19 @@ function renderAlbums() {
 async function save() {
   const uid = document.getElementById('uid').textContent;
   if (uid === '\u2014') return alert('Tap a card first.');
+  const trackurl = document.getElementById('trackurl').value.trim();
   const response = await fetch('/api/cards', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({uid,
       name: document.getElementById('name').value,
-      path: document.getElementById('album').value})});
+      ...(trackurl ? {url: trackurl} : {path: document.getElementById('album').value})})});
   if (!response.ok) {
     // Say why, rather than appearing to save and failing silently later.
     const body = await response.json().catch(() => ({}));
     return alert(body.error || `Could not save the card (${response.status}).`);
   }
   document.getElementById('name').value = '';
+  document.getElementById('trackurl').value = '';
   await loadAlbums();
   refresh();
 }
