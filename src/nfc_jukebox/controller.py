@@ -956,20 +956,26 @@ class Controller:
                 o["id"] for o in outputs
                 if o.get("selected") and is_airplay(o)
             ]
-            if selected_airplay:
-                if (current and self._last_set_outputs is not None
-                        and set(current) != self._last_set_outputs):
-                    self._save_selection(current)
-                return current
-
             matches = [
                 o["id"] for o in outputs
                 if o.get("name") == default_name and is_airplay(o)
             ]
             if len(matches) == 1:
+                default_id = matches[0]
+                if default_id in selected_airplay:
+                    # OwnTone's `selected` field means enabled, not that an
+                    # AirPlay session is still alive. A receiver can disappear
+                    # while the flag remains true; cycle the output so the
+                    # next card tap asks OwnTone to open a fresh session.
+                    self._set_outputs([])
                 self._set_outputs(matches)
                 self.last_error = None
                 return matches
+            if selected_airplay:
+                if (current and self._last_set_outputs is not None
+                        and set(current) != self._last_set_outputs):
+                    self._save_selection(current)
+                return current
             if not matches:
                 self.last_error = (
                     f"Default AirPlay device {default_name!r} is not available "
