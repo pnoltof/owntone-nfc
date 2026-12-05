@@ -46,6 +46,11 @@ Card links can target local albums, YouTube Music songs, or direct audio URLs.
 OwnTone remains the AirPlay sender. The supplied config keeps playback running
 after card removal; set `pause_on_remove: true` to pause instead.
 
+To have a card tap select an AirPlay receiver automatically when none is
+selected, set `default_airplay_device` in `/etc/nfc-jukebox/config.yaml` to the
+exact receiver name shown by OwnTone. A receiver already selected in OwnTone
+takes priority. The configured receiver is selected before playback starts.
+
 ## Wi-Fi: power save must stay OFF
 
 **This is the single most expensive thing to rediscover.**

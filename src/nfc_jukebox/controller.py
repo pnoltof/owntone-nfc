@@ -31,6 +31,7 @@ from typing import Callable, Iterator
 import httpx
 
 from .cards import normalise_uid
+from .owntone import is_airplay
 
 log = logging.getLogger(__name__)
 
@@ -943,6 +944,44 @@ class Controller:
         the failure this feeds.
         """
         current = self._owntone.selected_output_ids()
+        default_name = self._config.default_airplay_device.strip()
+
+        # If any AirPlay receiver is already selected, keep using it. Otherwise
+        # try the configured receiver before the saved selection/local fallback.
+        # Matching the advertised name avoids relying on OwnTone's output IDs,
+        # which may change when a receiver is rediscovered.
+        if default_name:
+            outputs = self._owntone.outputs()
+            selected_airplay = [
+                o["id"] for o in outputs
+                if o.get("selected") and is_airplay(o)
+            ]
+            if selected_airplay:
+                if (current and self._last_set_outputs is not None
+                        and set(current) != self._last_set_outputs):
+                    self._save_selection(current)
+                return current
+
+            matches = [
+                o["id"] for o in outputs
+                if o.get("name") == default_name and is_airplay(o)
+            ]
+            if len(matches) == 1:
+                self._set_outputs(matches)
+                self.last_error = None
+                return matches
+            if not matches:
+                self.last_error = (
+                    f"Default AirPlay device {default_name!r} is not available "
+                    "in OwnTone; trying the saved output selection"
+                )
+                log.warning(self.last_error)
+            else:
+                self.last_error = (
+                    f"More than one AirPlay output is named {default_name!r}; "
+                    "trying the saved output selection"
+                )
+                log.warning(self.last_error)
 
         # Guard rail: never override a selection a person made. The question is
         # only how to tell one, and the answer is to compare what OwnTone
