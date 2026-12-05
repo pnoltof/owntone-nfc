@@ -165,7 +165,8 @@ Pick your speakers in OwnTone at **http://jukebox.local:3689**. The jukebox
 remembers them. To automatically select a receiver when no AirPlay output is
 selected, set `default_airplay_device` in `/etc/nfc-jukebox/config.yaml` to the
 exact device name shown in OwnTone. A currently selected AirPlay output takes
-priority.
+priority. The configured default is re-enabled on each new card so OwnTone can
+reconnect if the receiver dropped while still marked as selected.
 
 To use a song link instead of a local album, tap a token in Register and paste
 its YouTube Music song link or direct audio URL into **External track URL**.
