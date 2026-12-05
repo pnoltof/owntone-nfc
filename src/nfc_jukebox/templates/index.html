@@ -74,6 +74,7 @@
 
 <h1>Jukebox</h1>
 <p id="status" class="muted">…</p>
+<p id="default-output" class="muted">&nbsp;</p>
 <p id="outputs" class="muted">&nbsp;</p>
 <p id="library" class="warn" hidden></p>
 
@@ -249,6 +250,12 @@ async function refresh() {
   // Where sound will come out. The page should answer "what happens if I tap
   // a card right now" without opening OwnTone.
   const outs = document.getElementById('outputs');
+  const defaultOut = document.getElementById('default-output');
+  if (defaultOut) {
+    defaultOut.textContent = s.default_airplay_device
+      ? 'Default AirPlay device: ' + s.default_airplay_device
+      : 'Default AirPlay device: not configured';
+  }
   if (outs) {
     outs.textContent = Array.isArray(s.outputs)
       ? (s.outputs.length ? 'Playing to: ' + s.outputs.join(', ')
