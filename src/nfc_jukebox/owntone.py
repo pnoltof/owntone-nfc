@@ -23,8 +23,9 @@ log = logging.getLogger(__name__)
 # Ten seconds of unresponsiveness after OwnTone dies is a far better trade than
 # cards that fail whenever a speaker takes its time waking up.
 DEFAULT_TIMEOUT_S = 10.0
-OUTPUT_REQUEST_RETRIES = 1
-OUTPUT_RETRY_DELAY_S = 0.25
+SAFE_GET_RETRIES = 1
+SAFE_GET_RETRY_DELAY_S = 0.25
+_POLLED_GET_PATHS = frozenset({"/api/library", "/api/outputs", "/api/player"})
 
 # Tags and keywords checked against OwnTone's smart-playlist lexer
 # (src/parsers/smartpl_lexer.l): `path` is the string tag, `disc` and `track`
@@ -109,8 +110,12 @@ class OwnTone:
         # Setting outputs can initiate an AirPlay activation, so repeating it
         # can start a second overlapping handshake. Queue/play commands are
         # likewise not retried because they can restart or enqueue audio.
-        retryable = method.upper() == "GET"
-        attempts = 1 + (OUTPUT_REQUEST_RETRIES if retryable else 0)
+        # The admin page and controller poll these endpoints regularly. If
+        # OwnTone is stalled, retrying every poll creates overlapping work
+        # that can keep it stalled, so surface those timeouts immediately.
+        retryable = (method.upper() == "GET" and
+                     path not in _POLLED_GET_PATHS)
+        attempts = 1 + (SAFE_GET_RETRIES if retryable else 0)
         for attempt in range(attempts):
             started = time.monotonic()
             try:
@@ -125,7 +130,7 @@ class OwnTone:
                     raise
                 log.warning("OwnTone %s %s timed out after %.1fs; retrying "
                             "once", method.upper(), path, elapsed)
-                time.sleep(OUTPUT_RETRY_DELAY_S)
+                time.sleep(SAFE_GET_RETRY_DELAY_S)
                 continue
             elapsed = time.monotonic() - started
             if attempt:
