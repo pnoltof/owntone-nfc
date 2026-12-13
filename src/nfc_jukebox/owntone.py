@@ -105,11 +105,11 @@ class OwnTone:
 
     def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
         # A timeout can happen after OwnTone has handled the request but
-        # before its response reaches us. Retry reads and the output *set*
-        # operation only: both are safe to repeat. In particular, do not
-        # retry queue/play commands here, since that could enqueue twice.
-        retryable = (method.upper() == "GET" or
-                     (method.upper() == "PUT" and path == "/api/outputs/set"))
+        # before its response reaches us. Only reads are safe to repeat.
+        # Setting outputs can initiate an AirPlay activation, so repeating it
+        # can start a second overlapping handshake. Queue/play commands are
+        # likewise not retried because they can restart or enqueue audio.
+        retryable = method.upper() == "GET"
         attempts = 1 + (OUTPUT_REQUEST_RETRIES if retryable else 0)
         for attempt in range(attempts):
             started = time.monotonic()
