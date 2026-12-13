@@ -359,10 +359,10 @@ class Controller:
         """Choose where this record should be audible. Caller holds the lock.
 
         Three separate failure domains, on purpose. Choosing the outputs is
-        best effort; playing the record is the contract. A HomePod that is
-        still in OwnTone's list from a cached mDNS record but is powered off
-        makes `/api/outputs/set` fail, and that must not be allowed to skip
-        playback and leave a card sitting on the platter in silence.
+        best effort; playing the record is the contract. A definitive output
+        failure may fall back to local playback. A timeout is different: the
+        request may still be activating the AirPlay receiver, so replacing it
+        with local output could cancel the playback the listener asked for.
 
         Returns what we end up believing should be audible. None means we never
         managed to work it out, and there is then nothing to verify against.
@@ -372,6 +372,11 @@ class Controller:
             intended = self._restore_outputs()
         if outcome.ok:
             return intended
+
+        if isinstance(outcome.error, httpx.TimeoutException):
+            log.warning("Not changing outputs after a timeout; OwnTone's "
+                        "selection state is ambiguous")
+            return None
 
         intended = None
         with self._guarded("falling back to local outputs"):
@@ -980,19 +985,31 @@ class Controller:
             ]
             if len(matches) == 1:
                 default_id = matches[0]
-                if default_id in selected_airplay:
-                    # OwnTone's `selected` field means enabled, not that an
-                    # AirPlay session is still alive. A receiver can disappear
-                    # while the flag remains true; cycle the output so the
-                    # next card tap asks OwnTone to open a fresh session.
-                    log.info("Default AirPlay device %r (id %s) is still "
-                             "enabled; cycling it to reconnect",
-                             default_name, default_id)
-                    self._set_outputs([])
-                else:
-                    log.info("Selecting default AirPlay device %r (id %s)",
-                             default_name, default_id)
-                self._set_outputs(matches)
+                try:
+                    if default_id in selected_airplay:
+                        # OwnTone's `selected` field means enabled, not that
+                        # an AirPlay session is still alive. Cycle the output
+                        # to request a fresh session.
+                        log.info("Default AirPlay device %r (id %s) is still "
+                                 "enabled; cycling it to reconnect",
+                                 default_name, default_id)
+                        self._set_outputs([])
+                    else:
+                        log.info("Selecting default AirPlay device %r "
+                                 "(id %s)", default_name, default_id)
+                    self._set_outputs(matches)
+                except httpx.TimeoutException:
+                    # The PUT may still be activating AirPlay. Preserve the
+                    # requested target and let output monitoring report what
+                    # OwnTone eventually selected; do not retry the side
+                    # effect or switch to local audio in the meantime.
+                    self.last_error = (
+                        f"OwnTone timed out while selecting default AirPlay "
+                        f"device {default_name!r}; selection may still be "
+                        "in progress"
+                    )
+                    log.warning(self.last_error, exc_info=True)
+                    return matches
                 self.last_error = None
                 return matches
             if selected_airplay:
@@ -1068,5 +1085,12 @@ class Controller:
                 log.warning(self.last_error)
                 return current
 
-        self._set_outputs(usable)
+        try:
+            self._set_outputs(usable)
+        except httpx.TimeoutException:
+            self.last_error = (
+                "OwnTone timed out while restoring the saved output "
+                "selection; selection may still be in progress"
+            )
+            log.warning(self.last_error, exc_info=True)
         return usable
