@@ -427,6 +427,14 @@ class Controller:
             log.debug("Could not check what is playing", exc_info=True)
             return False
 
+        # OwnTone's player state and queue survive this process, but that does
+        # not mean its AirPlay session survived. Restore the desired outputs
+        # even when adopting a queue, and watch them just as we do after a new
+        # start. When the default receiver is still marked selected,
+        # _restore_outputs cycles it to make OwnTone open a fresh session.
+        self.last_error = None
+        intended = self._select_outputs(card)
+
         if state == "pause":
             with self._guarded("resuming the album already loaded"):
                 self._owntone.play()
@@ -435,8 +443,9 @@ class Controller:
         self._last_uid = uid
         self.now_playing = card.name
         self.state = State.PLAYING
-        self.last_error = None
-        log.info("Adopted the album already playing: %s", card.name)
+        self._watch_outputs(intended)
+        log.info("Adopted the album already playing: %s; expected output IDs: %s",
+                 card.name, ", ".join(intended) if intended else "unknown")
         return True
 
     def note_scan(self, uid: str) -> None:
